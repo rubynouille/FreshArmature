@@ -18,7 +18,7 @@ jobs:
         id: version
         run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
 
-      - name: Zip package
+      - name: Zip VPM package
         run: |
           zip -r "com.rubynouille.fresharmature-${{ steps.version.outputs.version }}.zip" \
             package.json \
@@ -26,8 +26,35 @@ jobs:
             README.md \
             Editor/
 
+      - name: Build .unitypackage
+        run: |
+          PKG_ROOT="Packages/com.rubynouille.fresharmature"
+          STAGING=$(mktemp -d)
+
+          build_entry() {
+            local file="$1"
+            local meta="$2"
+            local guid
+            guid=$(grep '^guid:' "$meta" | awk '{print $2}')
+            local dir="$STAGING/$guid"
+            mkdir -p "$dir"
+            cp "$file" "$dir/asset"
+            cp "$meta" "$dir/asset.meta"
+            echo "$PKG_ROOT/$file" > "$dir/pathname"
+          }
+
+          build_entry "package.json" "package.json.meta"
+          build_entry "LICENSE" "LICENSE.meta"
+          build_entry "README.md" "README.md.meta"
+          build_entry "Editor/FreshArmature.cs" "Editor/FreshArmature.cs.meta"
+          build_entry "Editor/com.rubynouille.fresharmature.editor.asmdef" "Editor/com.rubynouille.fresharmature.editor.asmdef.meta"
+
+          tar -czf "FreshArmature-${{ steps.version.outputs.version }}.unitypackage" -C "$STAGING" .
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: "com.rubynouille.fresharmature-${{ steps.version.outputs.version }}.zip"
+          files: |
+            com.rubynouille.fresharmature-${{ steps.version.outputs.version }}.zip
+            FreshArmature-${{ steps.version.outputs.version }}.unitypackage
           generate_release_notes: true
